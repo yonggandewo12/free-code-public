@@ -550,6 +550,7 @@ source ~/.zshrc
   - `thinking`：控制 thinking 参数的开关（可选，`true` 开启 / `false` 关闭 / 不填跟随 provider 默认）。对所有 provider 生效。第三方模型（kimi、deepseek 等）需显式配置 `true` 才能发送 thinking 参数
   - `vision`：该模型是否接收图片输入（可选，默认 `true`，仅对 `apiFormat: "openai"` 的 profile 生效）。默认情况下，粘贴的截图与 Read 工具读到的图片会以 OpenAI 原生 `image_url`（data URL）形式发送；配置为 `false` 时，这些图片在构造请求体时降级为文字占位符——纯文本/不支持图片的网关会因 image 部分直接返回 400，此时才需要关闭。匹配模型名时会忽略 `[1m]` 后缀。可在 `/profiles` → 选中 profile → Models → 编辑/新增模型 → Vision 步骤配置
   - `maxTokensField`：OpenAI Chat Completions 的输出上限字段（可选，`max_tokens` 或 `max_completion_tokens`）。默认发 `max_tokens`；官方 OpenAI 端点上的 o 系列/GPT-5 等推理模型自动使用 `max_completion_tokens`。网关要求新字段但模型名未命中自动判断时显式配置
+  - `supportedEfforts`：该模型在 OpenAI Chat Completions 接入下接受的推理档位（可选，`low`/`medium`/`high`/`xhigh`/`max` 数组）。用户选的 effort 会先按此列表向下选择最接近的受支持档位后再发送（`max` 默认映射为 `xhigh`）；只对该 profile 的 OpenAI 请求生效，Anthropic 接入不受影响
   - `promptCacheKey`：是否发送稳定的 `prompt_cache_key`（可选，默认官方 OpenAI 端点开启、其他网关关闭）。开启后按会话（fork 继承父会话、子代理继承当前会话）生成 key，便于兼容网关把同一前缀的请求路由到同一缓存分片；严格拒绝未知字段的网关不要开启
   - `pricing`：覆盖该模型的价格（可选，USD / 百万 tokens）。字段为 `input`、`output`、`cacheRead`、`cacheWrite`；后两者省略时按输入价计。用于 provider 不返回价格时的 `/cost` 与 `maxBudgetUsd` 预算判停
 - `trustedFirstParty`：控制当 `baseUrl` 不是 `api.anthropic.com` 时是否将该端点视为 first-party Anthropic 代理（可选）。
@@ -1930,7 +1931,7 @@ agents: [general-purpose]
 
 ## Shareable Artifacts（会话看板）
 
-将终端 AI 会话转化为结构化的、可交互的网页看板，便于复盘、归档和分享。
+将终端 AI 会话转化为结构化的、可交互的网页看板，便于复盘、归档和分享。CLI 与桌面端共用同一套 Artifact 存储和 HTML 渲染服务。
 
 ### 快速开始
 
@@ -1955,6 +1956,14 @@ agents: [general-purpose]
 ```text
 /artifacts
 ```
+
+### 桌面端 `/share` 与 `/artifacts`
+
+桌面端直接拦截 `/share`、`/artifacts`，不会把命令发给模型；命令面板也提供「分享当前会话」和「Artifacts」入口。
+
+- **分享会话**：生成只读快照，明确提示快照包含消息、工具调用、工具结果及可能存在的敏感内容。默认仅本机可访问；勾选「允许同一网络访问」后才监听局域网。链接使用随机 token、30 分钟自动失效，关闭弹窗或停止分享后立即失效。可复制链接、外部浏览器打开、导出 HTML。
+- **Artifacts**：当前会话优先，其次按时间展示其他产物；支持预览、复制链接/路径、导出和两次确认删除。预览使用空 `sandbox` iframe，脚本与主文档隔离。
+- **未登录/无后端**：桌面分享是临时本机/局域网只读服务，不上传云端；CLI 原有本地预览、导出和本地服务能力保持不变。
 
 ### /share 命令
 
@@ -2025,7 +2034,7 @@ agents: [general-purpose]
 ### 本地持久化
 
 ```
-~/.claude/artifacts/
+${CLAUDE_CONFIG_DIR:-~/.claude}/artifacts/
 ├── index.json                     # 全局索引
 ├── cache/                         # LLMRefiner 缓存
 └── {sessionId}/
@@ -2035,9 +2044,11 @@ agents: [general-purpose]
 
 ### 安全
 
-- LocalServer 强制绑定 `127.0.0.1`，不监听 `0.0.0.0`
-- 同一时间只允许一个服务运行，新服务启动前关闭旧服务
+- CLI LocalServer 强制绑定 `127.0.0.1`，不监听 `0.0.0.0`
+- 桌面分享默认同样仅绑定 `127.0.0.1`；只有显式勾选局域网才绑定 `0.0.0.0`，并使用随机 token 路径
+- 同一时间只允许一个 CLI 本地服务运行，新服务启动前关闭旧服务
 - 30 分钟自动关闭（`shutdownTimer.unref()` 不阻止进程退出）
+- 分享响应带 CSP（禁脚本）、`no-store`、`nosniff` 和 `no-referrer`
 - 当前不做自动脱敏，分享前请自行检查敏感信息
 
 ---
