@@ -550,7 +550,7 @@ source ~/.zshrc
   - `thinking`：控制 thinking 参数的开关（可选，`true` 开启 / `false` 关闭 / 不填跟随 provider 默认）。对所有 provider 生效。第三方模型（kimi、deepseek 等）需显式配置 `true` 才能发送 thinking 参数
   - `vision`：该模型是否接收图片输入（可选，默认 `true`，仅对 `apiFormat: "openai"` 的 profile 生效）。默认情况下，粘贴的截图与 Read 工具读到的图片会以 OpenAI 原生 `image_url`（data URL）形式发送；配置为 `false` 时，这些图片在构造请求体时降级为文字占位符——纯文本/不支持图片的网关会因 image 部分直接返回 400，此时才需要关闭。匹配模型名时会忽略 `[1m]` 后缀。可在 `/profiles` → 选中 profile → Models → 编辑/新增模型 → Vision 步骤配置
   - `maxTokensField`：OpenAI Chat Completions 的输出上限字段（可选，`max_tokens` 或 `max_completion_tokens`）。默认发 `max_tokens`；官方 OpenAI 端点上的 o 系列/GPT-5 等推理模型自动使用 `max_completion_tokens`。网关要求新字段但模型名未命中自动判断时显式配置
-  - `supportedEfforts`：该模型在 OpenAI Chat Completions 接入下接受的推理档位（可选，`low`/`medium`/`high`/`xhigh`/`max` 数组）。用户选的 effort 会先按此列表向下选择最接近的受支持档位后再发送（`max` 默认映射为 `xhigh`）；只对该 profile 的 OpenAI 请求生效，Anthropic 接入不受影响
+  - `supportedEfforts`：该模型在 OpenAI Chat Completions 接入下接受的推理档位（可选，`low`/`medium`/`high`/`xhigh`/`max` 数组）。显式配置优先；未配置时自动读取网关 `/v1/models` 目录发布的档位（兼容 `capabilities.thinkingLevels` 与 `capabilities.reasoning.effort`），目录不可用时回退到 `low`/`medium`/`high`/`xhigh`（`max` 降级为 `xhigh`）。用户选的 effort 会按生效列表选择不高于该档的最高级别；若没有任何不高于所选档的级别，则取列表最低档。只对该 profile 的 OpenAI 请求生效，Anthropic 接入不受影响
   - `promptCacheKey`：是否发送稳定的 `prompt_cache_key`（可选，默认官方 OpenAI 端点开启、其他网关关闭）。开启后按会话（fork 继承父会话、子代理继承当前会话）生成 key，便于兼容网关把同一前缀的请求路由到同一缓存分片；严格拒绝未知字段的网关不要开启
   - `pricing`：覆盖该模型的价格（可选，USD / 百万 tokens）。字段为 `input`、`output`、`cacheRead`、`cacheWrite`；后两者省略时按输入价计。用于 provider 不返回价格时的 `/cost` 与 `maxBudgetUsd` 预算判停
 - `trustedFirstParty`：控制当 `baseUrl` 不是 `api.anthropic.com` 时是否将该端点视为 first-party Anthropic 代理（可选）。
