@@ -555,7 +555,7 @@ source ~/.zshrc
   - `pricing`：覆盖该模型的价格（可选，USD / 百万 tokens）。字段为 `input`、`output`、`cacheRead`、`cacheWrite`；后两者省略时按输入价计。用于 provider 不返回价格时的 `/cost` 与 `maxBudgetUsd` 预算判停
 - `trustedFirstParty`：控制当 `baseUrl` 不是 `api.anthropic.com` 时是否将该端点视为 first-party Anthropic 代理（可选）。
   - 省略（默认）：保留历史主机匹配行为（仅 `api.anthropic.com` 及 ant 用户的 `api-staging.anthropic.com` 视为 first-party）
-  - `true`：强制视为 first-party（仅当你自己运维且**原样转发**到 `api.anthropic.com` 的代理时使用）。这会启用内置模型（Sonnet/Opus/Haiku）在 `/model` 中可见，以及 first-party 专属功能（ToolSearch、远程设置同步、1M 上下文、first-party 用量计量）
+  - `true`：强制视为 first-party（仅当你自己运维且**原样转发**到 `api.anthropic.com` 的代理时使用）。这会启用内置模型（Sonnet/Opus）在 `/model` 中可见，以及 first-party 专属功能（ToolSearch、远程设置同步、1M 上下文、first-party 用量计量）
   - `false`：强制视为第三方（即使主机名看起来像 Anthropic）。此时必须通过 `customModels` 配置模型，否则 `/model` 列表为空
   - **警告**：对非 Anthropic 后端（GLM、DeepSeek、OpenAI 兼容网关等）设为 `true` 会导致内置模型选项在运行时失败，且启用不兼容的功能
 - `env`：附加环境变量
@@ -1378,7 +1378,7 @@ bun run dev
 |-------|------|---------|---------|
 | **Explore** | 快速搜索文件和代码模式（只读） | inherit | ✅ |
 | **Plan** | 探索代码库，设计分步实现方案（只读） | inherit | ✅ |
-| **Claude Code Guide** | 解答 Claude Code CLI / Agent SDK / API 使用问题 | haiku | ✅ |
+| **Claude Code Guide** | 解答 Claude Code CLI / Agent SDK / API 使用问题 | inherit | ✅ |
 | **Statusline Setup** | 配置 `statusLine`（仅 Read/Edit，由 `/statusline` 内部派发） | sonnet | —（不在 `/config-agents` 列表） |
 | **General Purpose (Worker)** | 复杂多步骤任务，工具不受限 | inherit | ✅ |
 | **Verification** | 构建、测试、lint 验证 + 对抗性探测 | inherit | ❌ |
@@ -1389,11 +1389,11 @@ bun run dev
 
 ### 模型选择建议
 
-- **Claude Code Guide**：FAQ 类查询默认 `haiku` 足够；复杂 SDK 问题可升级 `sonnet`
-- **Explore / Plan**：默认继承父会话模型（部分第三方端点没有 `haiku` 别名，固定别名会 400）；需要更快可显式设 `agentConfigs.Explore.model = "haiku"`
-- **Verification / Code Reviewer / Security Reviewer**：需要深度推理，建议 `sonnet` 或 `opus`；简单任务 `haiku` 即可
+- **Claude Code Guide**：默认继承主会话模型；复杂 SDK 问题可显式指定 `sonnet` 或 `opus`
+- **Explore / Plan**：默认继承主会话模型，所有自动辅助请求也统一走主会话模型（不再自动调用独立 Haiku 小模型）
+- **Verification / Code Reviewer / Security Reviewer**：默认继承主会话模型；需要深度推理可显式指定 `sonnet` 或 `opus`
 - **General Purpose**：定义中未写死 model，按 `getDefaultSubagentModel()` 继承父会话模型
-- 所有 Agent 均支持 `inherit`（继承父会话模型）和通过 Provider Profile 使用非 Claude 模型
+- 所有 Agent 均支持 `inherit`（继承父会话模型）和通过 Provider Profile 使用非 Claude 模型；旧配置中的 `haiku` 别名仍兼容，会解析为主会话模型
 
 ### 配置方式
 
@@ -1493,7 +1493,7 @@ agents/
 |---|---|
 | Claude Opus 4.6 | `claude-opus-4-6` |
 | Claude Sonnet 4.6 | `claude-sonnet-4-6` |
-| Claude Haiku 4.5 | `claude-haiku-4-5` |
+| Claude Haiku 4.5（历史兼容，仅显式指定） | `claude-haiku-4-5` |
 
 ### 常用环境变量
 
@@ -1505,7 +1505,7 @@ agents/
 | `ANTHROPIC_MODEL` | 默认模型 |
 | `ANTHROPIC_DEFAULT_OPUS_MODEL` | 自定义 Opus 模型 ID |
 | `ANTHROPIC_DEFAULT_SONNET_MODEL` | 自定义 Sonnet 模型 ID |
-| `ANTHROPIC_DEFAULT_HAIKU_MODEL` | 自定义 Haiku 模型 ID |
+| `ANTHROPIC_DEFAULT_HAIKU_MODEL` | 已弃用：不再决定辅助请求模型（统一走主会话模型） |
 | `CLAUDE_CODE_OAUTH_TOKEN` | 通过环境变量提供 OAuth token |
 | `CLAUDE_CODE_USE_OPENAI` | 启用 OpenAI 提供方 |
 | `CLAUDE_CODE_USE_BEDROCK` | 启用 AWS Bedrock |
@@ -2018,7 +2018,7 @@ agents: [general-purpose]
 
 调用 LLM 生成更友好的标题、摘要，修正类型。特性：
 
-- 使用最快可用模型（Haiku 级别）
+- 使用当前主会话模型（不再自动降级到独立 Haiku 小模型）
 - 缓存 key = `hashPair(stableFields, rulesVersion)`，TTL 7 天
 - LLM 失败时自动降级到 Phase 1 结果
 
